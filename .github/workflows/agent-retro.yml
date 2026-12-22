@@ -1,5 +1,6 @@
 # Continuous improvement of the factory itself. Weekly, the agent looks for repeated review findings
 # and human corrections, and proposes ONE PR to CODING_STANDARDS.md / skills / GLOSSARY.md.
+# Every run leaves a comment on the "Factory retro log" issue, also when it changes nothing, skips or fails.
 # Always human-reviewed; never chains into other tasks (hooks block edits to .github/ and .claude/settings).
 name: "factory: retro"
 
@@ -18,6 +19,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      issues: write # the retro log comment
+      pull-requests: read
     concurrency:
       group: factory-retro
       cancel-in-progress: false
@@ -41,6 +44,8 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
       - if: steps.gate.outputs.go == 'true'
+        id: claude
+        timeout-minutes: 25 # below the job limit, so the log step still runs
         uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -52,3 +57,50 @@ jobs:
             --max-budget-usd 3
             ${{ vars.FACTORY_MODEL && format('--model {0}', vars.FACTORY_MODEL) || '' }}
             --allowedTools "Read,Edit,Write,Grep,Glob,Bash(date *),Bash(git *),Bash(gh pr list *),Bash(gh pr view *),Bash(gh issue list *),Bash(gh issue view *),Bash(gh pr create *)"
+      # Deterministic, so the trace does not depend on the agent. Uses the default token on purpose:
+      # its events never start another workflow.
+      - name: Post to the retro log issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GO: ${{ steps.gate.outputs.go }}
+          OUTCOME: ${{ steps.claude.outcome }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          prs=$(gh pr list --label factory:retro --state open --json url --jq 'map(.url) | join(", ")' || true)
+          summary=""
+          denials=0
+          if [ -s "$EXECUTION_FILE" ]; then
+            last='flatten(1) | map(select(.type == "result")) | last'
+            summary=$(jq -rs "$last | .result // \"\" | .[0:60000]" "$EXECUTION_FILE" || true)
+            denials=$(jq -rs "$last | .permission_denials // [] | length" "$EXECUTION_FILE" || echo 0)
+          fi
+
+          if [ "$GO" = "false" ]; then
+            status="Skipped: the previous retro PR is still open (${prs})."
+          elif [ "$OUTCOME" != "success" ]; then
+            status="The retro did not finish. Check the run log."
+          elif [ -n "$prs" ]; then
+            status="Changes proposed: ${prs}"
+          else
+            status="No changes proposed."
+          fi
+
+          {
+            echo "## Retro $(date -u +%F)"
+            echo
+            echo "**${status}** ([run log](${RUN_URL}))"
+            if [ "$denials" -gt 0 ]; then
+              printf '\n> %s tool call(s) were denied, so this retro may be incomplete.\n' "$denials"
+            fi
+            if [ -n "$summary" ]; then printf '\n%s\n' "$summary"; fi
+          } | tee report.md >> "$GITHUB_STEP_SUMMARY"
+
+          issue=$(gh issue list --label factory:retro --state open --json number --jq '.[0].number // empty')
+          if [ -z "$issue" ]; then
+            gh issue create --title "Factory retro log" --label factory:retro --body-file report.md
+          else
+            gh issue comment "$issue" --body-file report.md
+          fi
