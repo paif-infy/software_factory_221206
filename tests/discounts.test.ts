@@ -9,6 +9,19 @@ describe("lookupDiscount", () => {
   it("rejects an unknown code", () => {
     expect(() => lookupDiscount("FREE")).toThrow(DiscountError);
   });
+
+  it("finds a code regardless of letter case", () => {
+    expect(lookupDiscount("save25")).toEqual(lookupDiscount("SAVE25"));
+  });
+
+  it("ignores leading and trailing whitespace in a code", () => {
+    expect(lookupDiscount(" Save10 ")).toEqual(lookupDiscount("SAVE10"));
+  });
+
+  it("rejects inherited object keys that are not discount codes", () => {
+    expect(() => lookupDiscount("toString")).toThrow(DiscountError);
+    expect(() => lookupDiscount("__proto__")).toThrow(DiscountError);
+  });
 });
 
 describe("discountAmount", () => {
