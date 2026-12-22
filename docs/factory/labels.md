@@ -24,4 +24,4 @@ Rules:
 
 - A run removes the label that triggered it before it starts work, so a re-run never doubles up.
 - Only humans add `ready-for-agent` to issues they did not write through triage, and only humans merge.
-- `factory:*` labels mark PRs the factory opened on its own (maintenance, retro).
+- `factory:*` labels mark PRs the factory opened on its own (maintenance, retro) and its report issues (metrics, retro log).

@@ -18,6 +18,9 @@ disable-model-invocation: true
    3. a missing term in `GLOSSARY.md` or a missing ADR.
       Prefer removing or tightening text over adding it. `AGENTS.md` must stay under 100 lines.
 5. Open ONE draft PR (labels `factory:retro`) with the edits and a table: pattern → evidence (PR links)
-   → change. If nothing happened twice, open nothing and print "no retro changes".
+   → change. If nothing happened twice, open no PR.
+6. Always end with a short summary as your final message; the workflow posts it to the "Factory retro log"
+   issue. List the PRs and issues you read, the patterns you found (also those seen only once), and the
+   change you proposed or why there is none. Say so if a command failed or was denied.
 
 Never edit `.github/`, `.claude/settings.json`, hooks or ratchet baselines. Never chain into other tasks.
